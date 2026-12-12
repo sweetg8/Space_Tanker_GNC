@@ -1,0 +1,9 @@
+**/results/
+__pycache__/
+*.py[cod]
+*.asv
+*.mat
+*.mp4
+*.zip
+.DS_Store
+Thumbs.db

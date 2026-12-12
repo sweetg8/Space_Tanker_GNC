@@ -1,0 +1,56 @@
+Space_Tanker_GNC - Confirmed equipment / multi-rate validation
+Executed 2026-12-12, Windows / MATLAB R2026a Update 2 / Python 3.12.
+No additional MATLAB Toolbox used; Python uses NumPy and SciPy.
+
+Orbit: 500 km circular SSO reference, first-order inclination 97.401808 deg.
+Relative dynamics remain local unperturbed HCW; J2/long-term SSO not propagated.
+Wet mass: 350 kg (fixed); maximum force 8.75 N.
+Mission DV budget 250 m/s; other phases allocated 200; reserve 20.
+Other allocation is not an actually simulated burn; fuel depletion is not modeled.
+IMU/dynamics/propagation: 100 Hz; controller and mission logic: 10 Hz.
+Camera/GNSS/star: 10 Hz; LiDAR: 20 Hz. State CSV: 10 Hz; replay: 100 Hz.
+Confirmed sensor allocation: 68.5 W; processed payload: 23680 bps.
+Heaters excluded; power allocation only, no battery or low-power abort model.
+
+Executed default pipeline components in independent base MATLAB sessions:
+90 Monte Carlo runs, MP4/PNG/CSV/MAT export, independent Python replay.
+MATLAB regression assertions PASS; multi-rate audit PASS; Code Analyzer zero findings.
+Tests include port rotational velocity, five envelope thresholds, no premature capture,
+alignment retry/exhaustion, readiness revocation, final optical failure,
+keep-out/corridor exceptions, and DV budget reserve/exhaustion limits.
+
+Representative scenarios (seed 42):
+  nominal: success=True, capture time=1155.3, abort=None
+    DV used 0.77358376, remaining 49.22641624 m/s.
+    Monte Carlo: 30/30 pass; worst attitude RMSE 0.00253703 deg.
+    Python max absolute column difference 1.51956669e-10; 140001 full-rate rows x 118 columns.
+  failure: success=True, capture time=None, abort=605
+    DV used 4.01234680, remaining 45.98765320 m/s.
+    Monte Carlo: 30/30 pass; worst attitude RMSE 0.00857840 deg.
+    Python max absolute column difference 1.51956669e-10; 140001 full-rate rows x 118 columns.
+  final_failure: success=True, capture time=None, abort=1055
+    DV used 4.19077504, remaining 45.80922496 m/s.
+    Monte Carlo: 30/30 pass; worst attitude RMSE 0.00253718 deg.
+    Python max absolute column difference 1.51956669e-10; 140001 full-rate rows x 118 columns.
+
+Nominal capture preceding 5 s: worst truth values vs thresholds:
+  Lateral port position: 0.000815570445 <= 0.05 m: PASS
+  Relative attitude: 0.00312957635 <= 1 deg: PASS
+  Axial port speed: 0.000324577206 <= 0.05 m/s: PASS
+  Lateral port speed: 4.94714145e-05 <= 0.01 m/s: PASS
+  Relative angular rate: 0.000889938088 <= 0.1 deg/s: PASS
+Port gap at first Capture Ready: 0.20093291 m, allowed 0.20 +/- 0.05 m.
+Truth envelope also checked for ALL samples in Capture Ready mode.
+
+Outputs: three MP4 animations, seventeen main PNG figures plus an animation preview,
+per-phase DV, mission summaries, capture envelope and verification CSVs.
+All three updated MP4 files decoded with VideoReader; normal preview exported.
+
+Assumptions: target LVLH attitude fixed; target/chaser ports at -Y/+Y 1 m;
+capture is a 0.20 m pre-contact stand-off, not physical docking.
+350 kg fixed mass, ideal continuous multi-axis thrust, ideal attitude torque.
+Dry mass/Isp are preliminary sizing metadata, not a fuel dynamics model.
+The 3 m keep-out has a conditional docking corridor; 2.05 m COM hard guard.
+GNSS/star products are solved navigation/attitude measurements, not raw signals.
+Cross-language agreement verifies consistency, not flight qualification.
+See README.md and config.m for all temporary assumptions and limitations.
