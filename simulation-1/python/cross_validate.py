@@ -1,4 +1,4 @@
-"""Independent NumPy/SciPy replay of dynamics, 15-state sensor fusion and flight modes.
+"""Independent NumPy/SciPy replay of MATLAB dynamics, EKF and flight modes.
 
 Uses exported initial state and primitive Gaussian noise, not MATLAB commands
 or state histories as inputs. Exits nonzero if any numerical comparison fails.
@@ -48,81 +48,27 @@ def measurement(x, q, kind, c):
     return h, H, visible
 
 
-def skew(v):
-    x, y, z = v
-    return np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-
-
-def rotvec(v):
-    angle = np.linalg.norm(v)
-    return np.r_[1., 0., 0., 0.] if angle < 1e-14 else np.r_[np.cos(angle/2), np.sin(angle/2)*v/angle]
-
-
-def conj(q):
-    return q*np.array([1., -1., -1., -1.])
-
-
-def qlog(q):
-    q = q/np.linalg.norm(q)
-    if q[0] < 0: q = -q
-    mag = np.linalg.norm(q[1:])
-    return 2*q[1:] if mag < 1e-12 else 2*np.arctan2(mag, q[0])*q[1:]/mag
-
-
-def update(nav, z, kind, c):
-    H = np.zeros((len(z), 15))
-    if kind == 'gnss':
-        H[:, :6] = np.eye(6); residual = z-nav.x
-        V = np.diag(np.r_[np.full(3, c.gnssPositionSigma**2), np.full(3, c.gnssVelocitySigma**2)])
-        gate = c.gnssGate
-    elif kind == 'star':
-        residual = qlog(product(conj(nav.q), z)); H = np.zeros((3, 15)); H[:, 6:9] = np.eye(3)
-        V = c.starSigma**2*np.eye(3); gate = c.starGate
+def update(x, p, z, q, kind, c):
+    h, H, _ = measurement(x, q, kind, c)
+    innovation = z-h
+    if kind == 'camera':
+        v = c.cameraSigma**2*np.eye(2); gate = c.cameraGate
+        innovation = np.arctan2(np.sin(innovation), np.cos(innovation))
     else:
-        h, Hx, _ = measurement(nav.x, nav.q, kind, c); H[:, :6] = Hx; residual = z-h
-        if kind == 'camera':
-            residual = np.arctan2(np.sin(residual), np.cos(residual))
-            R = rotation(nav.q); pp = -R.T@nav.x[:3]
-            H[:, 6:9] = (-Hx[:, :3]@R)@skew(pp)
-            V = c.cameraSigma**2*np.eye(2); gate = c.cameraGate
-        else:
-            V = np.array([[c.lidarSigma**2]]); gate = c.lidarGate
-    S = H@nav.P@H.T+V; nis = residual@np.linalg.solve(S, residual); accepted = nis <= gate
+        v = np.array([[c.lidarSigma**2]]); gate = c.lidarGate
+    S = H@p@H.T+v; nis = innovation@np.linalg.solve(S, innovation)
+    accepted = nis <= gate
     if accepted:
-        K = np.linalg.solve(S, H@nav.P).T; d = K@residual
-        L = np.eye(15)-K@H; P = L@nav.P@L.T+K@V@K.T
-        nav.x = nav.x+d[:6]; nav.q = product(nav.q, rotvec(d[6:9])); nav.q /= np.linalg.norm(nav.q)
-        nav.bg = nav.bg+d[9:12]; nav.ba = nav.ba+d[12:15]
-        T = np.eye(15); T[6:9, 6:9] = np.eye(3)-0.5*skew(d[6:9])
-        nav.P = T@P@T.T; nav.P = (nav.P+nav.P.T)/2
-    return accepted, nis
+        K = np.linalg.solve(S, H@p).T; x = x+K@innovation
+        L = np.eye(6)-K@H; p = L@p@L.T+K@v@K.T; p = (p+p.T)/2
+    return x, p, accepted, nis
 
 
-def predict(nav, gyro, accel, u, imu, c, F, G):
-    R = rotation(nav.q); w = gyro-nav.bg
-    if imu:
-        f = accel-nav.ba; a = R@f; acc_sigma = c.accelerometerSigma
-        gyro_sigma = np.hypot(c.gyroSigma, c.gyroHoldSigma)
-    else:
-        a = u; f = R.T@u; acc_sigma = c.imuFallbackAccelSigma; gyro_sigma = c.imuFallbackGyroSigma
-    Phi = np.eye(15); Phi[:6, :6] = F
-    if imu:
-        Phi[:6, 6:9] = -G@R@skew(f); Phi[:6, 12:15] = -G@R
-    Phi[6:9, 6:9] = rotation(rotvec(-w*c.dt)); Phi[6:9, 9:12] = -c.dt*np.eye(3)
-    Q = np.zeros((15, 15)); Q[:6, :6] = acc_sigma**2*(G@G.T)
-    Q[6:9, 6:9] = (gyro_sigma*c.dt)**2*np.eye(3)
-    Q[9:12, 9:12] = c.gyroBiasWalk**2*c.dt*np.eye(3)
-    Q[12:15, 12:15] = c.accelBiasWalk**2*c.dt*np.eye(3)
-    nav.x = F@nav.x+G@a
-    nav.q = product(product(rotvec(np.array([0, 0, -c.n*c.dt])), nav.q), rotvec(w*c.dt))
-    nav.q /= np.linalg.norm(nav.q); nav.P = Phi@nav.P@Phi.T+Q; nav.P = (nav.P+nav.P.T)/2
-
-
-def attitude(q, w, disturbance, c, q_est, w_est):
-    wr = rotation(q_est).T@np.array([0, 0, c.n]); rel = w_est-wr
-    qe = q_est if q_est[0] >= 0 else -q_est
+def attitude(q, w, disturbance, c):
+    wr = rotation(q).T@np.array([0, 0, c.n]); rel = w-wr
+    qe = q if q[0] >= 0 else -q
     alpha = -c.attitudeKp*qe[1:]-c.attitudeKd*rel-np.cross(rel, wr)
-    tau = np.clip(c.J@alpha+np.cross(w_est, c.J@w_est), -c.maxTorque, c.maxTorque)
+    tau = np.clip(c.J@alpha+np.cross(w, c.J@w), -c.maxTorque, c.maxTorque)
 
     def rhs(y):
         qq, ww = y[:4], y[4:]
@@ -138,57 +84,38 @@ def attitude(q, w, disturbance, c, q_est, w_est):
 
 
 def replay(c, folder, failure):
-    init = np.loadtxt(folder/'initial.csv', delimiter=','); noise = np.loadtxt(folder/'noise.csv', delimiter=',')
-    x, q, w = init[:6].copy(), init[12:16].copy(), init[16:19].copy()
-    nav = SimpleNamespace(x=init[6:12].copy(), q=init[19:23].copy(), bg=np.zeros(3), ba=np.zeros(3))
-    bg, ba = init[23:26].copy(), init[26:29].copy()
-    sig0 = np.r_[c.initialEstimateSigma, np.full(3, c.initialAttitudeSigma), np.full(3, c.gyroBiasSigma), np.full(3, c.accelBiasSigma)]
-    nav.P = np.diag(sig0**2); A, F, G, _ = model(c)
-    mode = 1; reason = 0; abort = np.inf; last_cam = last_lidar = last_gnss = last_imu = 0
-    held_gyro = rotation(nav.q).T@np.array([0, 0, c.n]); out = []
+    init = np.loadtxt(folder/'initial.csv', delimiter=',')
+    noise = np.loadtxt(folder/'noise.csv', delimiter=',')
+    x, xh, q, w = init[:6].copy(), init[6:12].copy(), init[12:16].copy(), init[16:].copy()
+    P = np.diag(c.initialEstimateSigma**2); A, F, G, Q = model(c)
+    mode = 1; reason = 0; abort = np.inf; last_cam = last_lidar = 0
+    out = []
     for k, ns in enumerate(noise):
-        t = k*c.dt
-        imu = c.imuEnabled and not (failure and t >= c.imuFailTime)
-        gnss = c.gnssEnabled and k % round(c.gnssPeriod/c.dt) == 0 and not (failure and t >= c.gnssFailTime)
-        star = c.starEnabled and k % round(c.starPeriod/c.dt) == 0 and not (failure and (t >= c.starFailTime or c.starOutage[0] <= t < c.starOutage[1]))
-        ag = ast = False; ng = nst = np.nan; zg = np.full(6, np.nan); zs = np.full(4, np.nan)
-        if imu:
-            gyro = w+bg+c.gyroSigma*ns[18:21]; held_gyro = gyro.copy(); last_imu = t
-        else: gyro = held_gyro.copy()
-        if star:
-            zs = product(q, rotvec(c.starSigma*ns[15:18])); ast, nst = update(nav, zs, 'star', c)
-        if gnss:
-            zg = x+np.r_[np.full(3, c.gnssPositionSigma), np.full(3, c.gnssVelocitySigma)]*ns[9:15]
-            ag, ng = update(nav, zg, 'gnss', c)
-            if ag: last_gnss = t
-        cam = lidar = ac = al = False; nc = nl = np.nan
+        t = k*c.dt; cam = lidar = ac = al = False; nc = nl = np.nan
         if k % round(c.cameraPeriod/c.dt) == 0:
             z, _, vis = measurement(x, q, 'camera', c)
             cam = vis and not (failure and t >= c.cameraFailTime)
             if cam:
-                ac, nc = update(nav, z+c.cameraSigma*ns[3:5], 'camera', c)
+                xh, P, ac, nc = update(xh, P, z+c.cameraSigma*ns[3:5], q, 'camera', c)
                 if ac: last_cam = t
         if k % round(c.lidarPeriod/c.dt) == 0:
             z, _, vis = measurement(x, q, 'lidar', c)
             lidar = vis and not (failure and t >= c.lidarFailTime)
             if lidar:
-                al, nl = update(nav, z+c.lidarSigma*ns[5], 'lidar', c)
+                xh, P, al, nl = update(xh, P, z+c.lidarSigma*ns[5], q, 'lidar', c)
                 if al: last_lidar = t
-        sig = np.sqrt(np.maximum(0, np.diag(nav.P))); xh = nav.x
+        sig = np.sqrt(np.maximum(0, np.diag(P)))
         if mode < 3:
-            if t-max(last_cam, last_lidar, last_gnss) >= c.sensorTimeout: reason = 1
+            if t-max(last_cam, last_lidar) >= c.sensorTimeout: reason = 1
             elif max(sig[:3]) > c.maxPositionSigma: reason = 2
             elif np.linalg.norm(xh[:3]) < c.keepOutRadius: reason = 3
-            elif c.requireOpticalNearTarget and np.linalg.norm(xh[:3]) < c.opticalRequiredRange and t-max(last_cam, last_lidar) >= c.sensorTimeout: reason = 4
-            elif t-last_imu >= c.imuTimeout: reason = 5
-            elif max(sig[6:9]) > c.maxAttitudeSigma: reason = 6
             if reason: mode = 3; abort = t
         if mode == 3 and t-abort >= c.abortBrakeTime: mode = 4
         if mode < 3:
-            ss = np.clip(t/c.approachTime, 0, 1); delta = c.goal-c.initialState[:3]
-            r = c.initialState[:3]+(10*ss**3-15*ss**4+6*ss**5)*delta
-            v = (30*ss**2-60*ss**3+30*ss**4)/c.approachTime*delta
-            a = (60*ss-180*ss**2+120*ss**3)/c.approachTime**2*delta
+            s = np.clip(t/c.approachTime, 0, 1); delta = c.goal-c.initialState[:3]
+            r = c.initialState[:3]+(10*s**3-15*s**4+6*s**5)*delta
+            v = (30*s**2-60*s**3+30*s**4)/c.approachTime*delta
+            a = (60*s-180*s**2+120*s**3)/c.approachTime**2*delta
             if t >= c.approachTime: mode = 2
             u = a-c.positionGain*(xh[:3]-r)-c.velocityGain*(xh[3:]-v)-A[3:]@xh
         elif mode == 3:
@@ -196,19 +123,12 @@ def replay(c, folder, failure):
         else:
             r = c.retreatPoint; u = -c.positionGain*(xh[:3]-r)-c.velocityGain*xh[3:]-A[3:]@xh
         mag = np.linalg.norm(u)
-        if mag > c.maxAccel: u = u*c.maxAccel/mag
-        R = rotation(q); Rh = rotation(nav.q); actual = R@Rh.T@u+c.accelNoise*ns[:3]
-        accel = R.T@actual+ba+c.accelerometerSigma*ns[21:24] if imu else np.full(3, np.nan)
-        qn, wn, tau = attitude(q, w, c.torqueNoise*ns[6:9], c, nav.q, gyro-nav.bg)
-        e = x-xh; nees = e@np.linalg.solve(nav.P[:6, :6], e)
-        att_error = np.linalg.norm(qlog(product(conj(nav.q), q)))
-        gyro_log = gyro if imu else np.full(3, np.nan)
-        out.append(np.r_[t, x, xh, q, w, u, tau, sig[:6], r, cam, lidar, ac, al, nc, nl, mode, reason, nees,
-                         nav.q, bg, ba, nav.bg, nav.ba, sig[6:], zg, zs, gyro_log, accel, gnss, star, imu, ag, ast, ng, nst, actual, att_error])
-        if k+1 < len(noise):
-            x = F@x+G@actual; predict(nav, gyro, accel, u, imu, c, F, G)
-            bg = bg+c.gyroBiasWalk*np.sqrt(c.dt)*ns[24:27]; ba = ba+c.accelBiasWalk*np.sqrt(c.dt)*ns[27:30]
-            q, w = qn, wn
+        if mag > c.maxAccel: u *= c.maxAccel/mag
+        qn, wn, tau = attitude(q, w, c.torqueNoise*ns[6:9], c)
+        e = x-xh; nees = e@np.linalg.solve(P, e)
+        out.append(np.r_[t, x, xh, q, w, u, tau, sig, r, cam, lidar, ac, al, nc, nl, mode, reason, nees])
+        x = F@x+G@(u+c.accelNoise*ns[:3]); xh = F@xh+G@u
+        P = F@P@F.T+Q; P = (P+P.T)/2; q, w = qn, wn
     return np.array(out)
 
 
@@ -217,7 +137,6 @@ def main():
     args = parser.parse_args(); data = json.loads((args.results/'config.json').read_text())
     for key, value in data.items():
         if isinstance(value, list): data[key] = np.asarray(value, dtype=float)
-        elif value is None and key.endswith('FailTime'): data[key] = np.inf
     c = SimpleNamespace(**data); report = {'passed': True, 'tolerance': c.crossTolerance, 'scenarios': {}}
     for name in ('nominal', 'failure'):
         folder = args.results/name
@@ -225,9 +144,7 @@ def main():
         ref = np.column_stack([expected[key] for key in expected.dtype.names])
         actual = replay(c, folder, name == 'failure')
         same_nan = np.array_equal(np.isnan(ref), np.isnan(actual))
-        finite = np.isfinite(ref) & np.isfinite(actual)
-        errors = np.max(np.where(finite, np.abs(ref-actual), 0), axis=0)
-        same_nan = same_nan and np.array_equal(np.isfinite(ref), np.isfinite(actual))
+        errors = np.nanmax(np.abs(ref-actual), axis=0)
         passed = same_nan and np.all(np.isfinite(errors)) and np.all(errors <= c.crossTolerance)
         detail = {key: float(value) for key, value in zip(expected.dtype.names, errors)}
         report['scenarios'][name] = {'passed': bool(passed), 'max_absolute_error': float(max(errors)), 'by_column': detail}

@@ -4,6 +4,8 @@ __pycache__/
 *.asv
 *.mat
 *.mp4
+!/simulation-1/videos/*.mp4
+!/simulation-2/videos/*.mp4
 *.zip
 .DS_Store
 Thumbs.db

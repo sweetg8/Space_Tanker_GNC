@@ -31,63 +31,16 @@ assert(max(abs(s.torque),[],'all')<=c.maxTorque+1e-12);
 assert(all(s.mode<3)); assert(all(f.mode(f.t>=f.abortTime)>=3));
 assert(~any(f.sensors(f.t>=c.cameraFailTime,1)) && ~any(f.sensors(f.t>=c.lidarFailTime,2)));
 assert(f.abortTime>=c.lidarFailTime && f.abortTime<=c.lidarFailTime+c.sensorTimeout);
-assert(f.reason(find(f.mode==3,1))==4,'Near-field optical timeout must trigger despite live GNSS');
-assert(max(abs(vecnorm(s.qEstimate,2,2)-1))<1e-12);
-assert(s.attitudeRMSE<0.05*pi/180 && f.attitudeRMSE<0.1*pi/180);
-assert(all(f.newStatus(f.t>=c.gnssFailTime,1)==0));
-assert(all(f.newStatus(f.t>=c.starOutage(1) & f.t<c.starOutage(2),2)==0));
-assert(any(f.newStatus(f.t>=c.starOutage(2),5)==1),'Star did not reacquire');
-assert(all(s.newStatus(:,3)==1));
-assert(all(isfinite(s.biasEstimate),'all') && all(s.navSigma>0,'all'));
-% Camera orientation Jacobian checked independently by perturbing quaternion.
-nav=struct('x',x,'q',q,'bg',zeros(3,1),'ba',zeros(3,1),'P',eye(15)*1e-4);
-[~,Hx]=gnc.measurement(x,q,'camera',c); p=-R'*x(1:3);
-Htheta=(-Hx(:,1:3)*R)*gnc.skew(p); Hfd=zeros(2,3);
-for j=1:3
- d=zeros(3,1); d(j)=1e-6;
- qp=gnc.quat('multiply',q,gnc.quat('rotvec',d)); qm=gnc.quat('multiply',q,gnc.quat('rotvec',-d));
- Hfd(:,j)=(gnc.measurement(x,qp,'camera',c)-gnc.measurement(x,qm,'camera',c))/2e-6;
-end
-assert(norm(Htheta-Hfd,'fro')<1e-8);
-% Quaternion star q/-q equivalence, GNSS outlier rejection and covariance.
-[np,ap]=gnc.nav_update(nav,q,'star',c); [nm,am]=gnc.nav_update(nav,-q,'star',c);
-assert(ap && am && norm(np.q-nm.q)<1e-12);
-[~,accepted]=gnc.nav_update(nav,x+100,'gnss',c); assert(~accepted);
-[np,accepted]=gnc.nav_update(nav,x,'gnss',c); assert(accepted && min(eig(np.P))>0);
-% IMU specific force zero: free-fall follows HCW (no spurious gravity input).
-np=gnc.nav_predict(nav,zeros(3,1),zeros(3,1),zeros(3,1),true,c,F,G);
-assert(norm(np.x-F*x)<1e-12 && min(eig(np.P))>0);
-% Positive body accelerometer bias is subtracted before propagation.
-nav.ba=[1e-3;0;0]; np=gnc.nav_predict(nav,zeros(3,1),nav.ba,zeros(3,1),true,c,F,G);
-assert(norm(np.x-F*x)<1e-12);
 % q and -q must generate identical physical attitude and torque.
 w=R'*[0;0;c.n]; [qp,wp,tp]=gnc.attitude(q,w,c,zeros(3,1)); [qm,wm,tm]=gnc.attitude(-q,w,c,zeros(3,1));
 assert(norm(qp+qm)<1e-12 && norm(wp-wm)<1e-12 && norm(tp-tm)<1e-12);
-% Controller must depend on estimated attitude/rate, not the truth arguments.
-[~,~,ta]=gnc.attitude(q,w,c,zeros(3,1),q,w);
-[~,~,tb]=gnc.attitude([1;0;0;0],zeros(3,1),c,zeros(3,1),q,w);
-assert(norm(ta-tb)<1e-12,'Truth attitude leaked into control');
 % Independent triggers: covariance and keep-out, plus total loss from t=0.
 ct=c; ct.duration=10; ct.maxPositionSigma=0.001;
 st=gnc.simulate(ct,'nominal',1); assert(st.reason(1)==2);
 ct=c; ct.duration=10; ct.keepOutRadius=200;
 st=gnc.simulate(ct,'nominal',1); assert(st.reason(1)==3);
 ct=c; ct.duration=30; ct.cameraFailTime=0; ct.lidarFailTime=0;
-ct.gnssFailTime=0;
 st=gnc.simulate(ct,'failure',1); assert(st.abortTime==c.sensorTimeout && st.mode(end)==4);
-ct=c; ct.duration=20; ct.imuFailTime=0;
-st=gnc.simulate(ct,'failure',1); assert(st.abortTime==c.imuTimeout && st.reason(end)==5);
-assert(all(st.newStatus(:,3)==0) && all(isnan(st.measurements(:,11:16)),'all'));
-assert(all(isfinite(st.estimate),'all'),'IMU fallback produced invalid states');
-ct=c; ct.duration=10; ct.maxAttitudeSigma=1e-10;
-st=gnc.simulate(ct,'nominal',1); assert(st.reason(1)==6);
-ct=c; ct.duration=620; ct.requireOpticalNearTarget=false; ct.gnssFailTime=Inf;
-st=gnc.simulate(ct,'failure',1); assert(all(st.mode<3),'GNSS did not maintain navigation');
-% Regression: this seed exposed false star rejection during startup slew.
-st=gnc.simulate(c,'nominal',1025);
-assert(st.attitudeRMSE<0.02*pi/180 && sum(st.newStatus(:,5))/sum(st.newStatus(:,2))>0.98, ...
- 'Star tracker gating became overconfident during gyro sample hold');
-results=struct('passed',true,'HCW_error',norm(F-Phi,'fro'),'nominal_RMSE_m',s.positionRMSE,'failure_RMSE_m',f.positionRMSE,'abort_time_s',f.abortTime, ...
- 'nominal_attitude_RMSE_deg',s.attitudeRMSE*180/pi,'failure_attitude_RMSE_deg',f.attitudeRMSE*180/pi,'error_state_dimension',15);
+results=struct('passed',true,'HCW_error',norm(F-Phi,'fro'),'nominal_RMSE_m',s.positionRMSE,'failure_RMSE_m',f.positionRMSE,'abort_time_s',f.abortTime);
 fprintf('All MATLAB assertions passed.\n');
 end

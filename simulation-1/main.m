@@ -12,10 +12,7 @@ end
 c.n=sqrt(c.mu/c.orbitRadius^3);
 assert(c.dt>0 && c.duration>=c.dt && c.approachTime>0);
 assert(c.cameraPeriod>=c.dt && c.lidarPeriod>=c.dt);
-periods=[c.cameraPeriod c.lidarPeriod c.gnssPeriod c.starPeriod];
-assert(all(periods>=c.dt) && all(abs(periods/c.dt-round(periods/c.dt))<1e-10),'Sensor periods must be integer multiples of dt');
-assert(all([c.gnssPositionSigma c.gnssVelocitySigma c.starSigma c.gyroSigma c.accelerometerSigma]>0));
-assert(numel(c.starOutage)==2 && c.starOutage(2)>=c.starOutage(1));
+assert(abs(c.cameraPeriod/c.dt-round(c.cameraPeriod/c.dt))<1e-10 && abs(c.lidarPeriod/c.dt-round(c.lidarPeriod/c.dt))<1e-10,'Sensor periods must be integer multiples of dt');
 assert(c.monteCarloRuns>=1 && mod(c.monteCarloRuns,1)==0);
 assert(c.attitudeSubsteps>=1 && mod(c.attitudeSubsteps,1)==0);
 if ~isfolder(c.outputDir), mkdir(c.outputDir); end

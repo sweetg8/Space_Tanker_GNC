@@ -8,17 +8,6 @@ names={'time_s','x_m','y_m','z_m','vx_mps','vy_mps','vz_mps', ...
  'ref_x_m','ref_y_m','ref_z_m','camera_available','lidar_available', ...
  'camera_accepted','lidar_accepted','camera_NIS','lidar_NIS','mode','abort_reason','NEES'};
 M=[s.t s.truth s.estimate s.q s.omega s.u s.torque s.sigma s.reference s.sensors s.nis s.mode s.reason s.nees];
-extra={'qhat0','qhat1','qhat2','qhat3', ...
- 'bg_true_x','bg_true_y','bg_true_z','ba_true_x','ba_true_y','ba_true_z', ...
- 'bg_hat_x','bg_hat_y','bg_hat_z','ba_hat_x','ba_hat_y','ba_hat_z', ...
- 'sigma_att_x','sigma_att_y','sigma_att_z','sigma_bg_x','sigma_bg_y','sigma_bg_z','sigma_ba_x','sigma_ba_y','sigma_ba_z', ...
- 'gnss_x_m','gnss_y_m','gnss_z_m','gnss_vx_mps','gnss_vy_mps','gnss_vz_mps', ...
- 'star_q0','star_q1','star_q2','star_q3','gyro_x_radps','gyro_y_radps','gyro_z_radps', ...
- 'accel_x_mps2','accel_y_mps2','accel_z_mps2', ...
- 'gnss_available','star_available','imu_available','gnss_accepted','star_accepted','gnss_NIS','star_NIS', ...
- 'actual_ax_mps2','actual_ay_mps2','actual_az_mps2','attitude_estimation_error_rad'};
-names=[names extra];
-M=[M s.qEstimate s.biasTruth s.biasEstimate s.navSigma(:,7:15) s.measurements s.newStatus s.newNIS s.actualAccel s.attitudeError];
 writetable(array2table(M,'VariableNames',names),fullfile(folder,'trajectory.csv'));
 writematrix(s.noise,fullfile(folder,'noise.csv'));
 writematrix(s.initial,fullfile(folder,'initial.csv'));
@@ -41,22 +30,5 @@ nexttile; stairs(s.t,s.sensors(:,1:2)); ylim([-0.1 1.1]); title('Measurement ava
 nexttile; plot(s.t,s.nis); grid on; title('Normalized innovation squared'); legend('Camera (2 DOF)','LiDAR (1 DOF)');
 nexttile; plot(s.t,s.nees); grid on; title('NEES (6 states; single realization)'); xlabel('Time (s)');
 exportgraphics(f,fullfile(folder,'diagnostics.png'),'Resolution',160); close(f);
-f=gnc.figure_window([50 50 1200 900]); tiledlayout(3,2);
-nexttile; plot(s.t,s.attitudeError*180/pi); hold on;
-plot(s.t,3*vecnorm(s.navSigma(:,7:9),2,2)*180/pi,'--'); grid on;
-title('Attitude estimation error (deg)'); legend('Error','3 sqrt(trace(Patt))','Location','best');
-nexttile; plot(s.t,vecnorm(s.measurements(:,1:3)-s.truth(:,1:3),2,2),'.'); hold on;
-plot(s.t,vecnorm(s.estimate(:,1:3)-s.truth(:,1:3),2,2),'LineWidth',1.2); grid on;
-title('GNSS raw vs fused position error (m)'); legend('GNSS','Fused');
-nexttile; plot(s.t,(s.biasEstimate(:,1:3)-s.biasTruth(:,1:3))*180/pi); grid on;
-title('Gyro bias estimation error (deg/s)'); legend('x','y','z');
-nexttile; plot(s.t,s.biasEstimate(:,4:6)-s.biasTruth(:,4:6)); grid on;
-title('Accelerometer bias estimation error (m/s^2)'); legend('x','y','z');
-nexttile; hold on; flags=[s.sensors(:,1:2) s.newStatus(:,1:3)];
-for j=1:5, valid=flags(:,j)>0; plot(s.t(valid),j*ones(sum(valid),1),'.','MarkerSize',3); end
-ylim([0.5 5.5]); yticks(1:5); yticklabels({'Camera','LiDAR','GNSS','Star','IMU'}); grid on; title('Samples available'); xlabel('Time (s)');
-nexttile; plot(s.t,s.newNIS(:,1),'.'); hold on; plot(s.t,s.newNIS(:,2),'.'); grid on;
-title('New sensor NIS'); legend('GNSS (6 DOF)','Star (3 DOF)'); xlabel('Time (s)');
-exportgraphics(f,fullfile(folder,'sensor_fusion.png'),'Resolution',160); close(f);
 if c.makeVideo, gnc.animate(s,c,folder); end
 end

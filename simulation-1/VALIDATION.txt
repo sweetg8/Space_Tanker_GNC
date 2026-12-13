@@ -1,53 +1,51 @@
-Space_Tanker_GNC — GNSS / Star Tracker / IMU validation
-Executed: 2026-12-11; Windows, MATLAB R2026a Update 2; Python 3.12.
-Python dependencies: NumPy 2.5.5, SciPy 1.18.1. No extra MATLAB Toolbox.
+Space_Tanker_GNC — Executed validation, 2026-12-11
 
-Default main executed successfully, including MP4 and Python validation.
-Filter: coupled 15-state error EKF, estimated attitude used in control and camera.
-IMU/controller/estimator 10 Hz; Camera, GNSS and star tracker 1 Hz; LiDAR 2 Hz.
+Environment
+  Windows; MATLAB R2026a Update 2
+  Python 3.12; NumPy 2.5.5; SciPy 1.18.1
+  No additional MATLAB Toolbox used by project code.
 
-MATLAB mathematical and behavioral regression assertions: PASS
-HCW closed-form transition error: 1.255390e-13
-Camera translation/attitude Jacobians checked by finite differences.
-GNSS outlier gate, star q/-q equivalence, IMU specific-force and bias sign,
-covariance, quaternion normalization, actuator limits, GNSS fallback,
-star outage/reacquisition and all six abort triggers checked.
-Regression seed 1025 checks false star rejection during initial slew.
-Additional control test verifies fixed estimate gives same torque despite different truth.
+Executed entry point
+  main
+  Default configuration, no overrides, including Python cross-validation.
+  Final additional attitude-settling regression assertions also passed.
 
-Representative scenarios (seed 42):
-  nominal: 10001 rows, 96 numerical columns.
-    Position estimation RMSE: 0.02131734 m
-    Attitude estimation RMSE: 0.00475844 deg
-    Final endpoint error: 0.01062735 m
-    Minimum true range: 7.97213781 m
-    Python maximum absolute error across columns: 3.30899752e-11
-  failure: 10001 rows, 96 numerical columns.
-    Position estimation RMSE: 0.08757738 m
-    Attitude estimation RMSE: 0.00780253 deg
-    Final endpoint error: 0.35385013 m
-    Minimum true range: 9.71029498 m
-    Python maximum absolute error across columns: 3.30899752e-11
+MATLAB mathematical and behavioral assertions: PASS
+  HCW closed-form transition comparison: 5.5626e-14 Frobenius error.
+  Camera/LiDAR Jacobians, covariance, outlier rejection, quaternion sign
+  invariance and normalization, attitude settling, actuator saturation,
+  nominal approach, sensor outages, safety triggers and latched retreat.
 
-Failure timeline: Camera off 400 s; star outage 450 <= t < 550 s;
-LiDAR off 600 s; optical ABORT 604.5 s, RETREAT 619.5 s;
-GNSS off 800 s; IMU and star tracker continue through 1000 s.
+Representative run (seed 42)
+  Nominal position estimation RMSE: 0.0235 m.
+  Failure position estimation RMSE: 0.1022 m.
+  Nominal minimum true range: 7.997 m.
+  Failure minimum true range: 9.717 m.
+  Failure ABORT: 604.5 s; RETREAT: 619.5 s.
 
-Monte Carlo, paired seeds 1001 through 1030:
-  nominal: 30/30 pass.
-    Position RMSE mean / maximum: 0.02259839 / 0.03034885 m
-    Attitude RMSE mean / maximum: 0.00476977 / 0.00488430 deg
-  failure: 30/30 pass.
-    Position RMSE mean / maximum: 0.09877858 / 0.16462690 m
-    Attitude RMSE mean / maximum: 0.01093091 / 0.01898574 deg
+Monte Carlo (seeds 1001 through 1030, paired scenarios)
+  Nominal: 30/30 satisfy configured success conditions.
+  Failure: 30/30 satisfy configured success conditions.
+  Per-run data: results/monte_carlo.csv.
 
-Success now requires attitude RMSE <0.05 deg as well as the translation criteria.
-Gyro hold model uncertainty is conservatively configured separately from hardware noise.
-Two MPEG-4 animations, seven PNG figures, CSV/MAT outputs and replay inputs included.
-Cross-language absolute tolerance 2e-8; missing-sample NaN masks match.
+Independent Python full closed-loop replay: PASS
+  Both scenarios, 2001 samples per scenario, all exported numerical columns.
+  Maximum absolute difference: approximately 3.256e-11.
+  Configured absolute tolerance: 2e-8.
+  Exact per-column results: results/cross_validation.json.
+  NaN locations (missing NIS samples) agree.
 
-Limitations: cooperative solved relative GNSS, solved star attitude products,
-known target LVLH reference, sample-held accelerations and gyro rate,
-first-order covariance/reset approximations, ideal multi-axis thrust capability.
-No raw GNSS, star image processing, docking contact, or flight-safety certification.
-See README.md for configuration, data definitions, assumptions and rerun instructions.
+Artifacts
+  Two MP4 files generated and decoded with MATLAB VideoReader.
+  Each contains 180 frames, 24 fps, duration 7.5 s, 2400 x 1602 pixels
+  on this Windows high-DPI display. Pixel dimensions may vary by display.
+  Five PNG figures plus trajectory, Monte Carlo, initial-state and noise CSVs.
+  Plot and decoded animation frame visually inspected; light-theme contrast
+  corrected independently of desktop preferences.
+
+Interpretation
+  These are simulated acceptance results, not a flight-qualification claim.
+  The nominal mission ends at an 8 m hold point; contact docking is excluded.
+  Known attitude and ideal multi-axis thrust allocation are model assumptions.
+  After total sensor loss, retreat uses dead reckoning, not backup navigation.
+  See README.md for model definitions, limits and rerun instructions.

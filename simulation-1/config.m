@@ -1,7 +1,7 @@
 function c = config()
 %CONFIG All physical, numerical, mission, sensor and output settings (SI).
 c.seed = 42;
-c.dt = 0.1; c.duration = 1000; % IMU / estimator / controller: 10 Hz
+c.dt = 0.5; c.duration = 1000;
 c.mu = 3.986004418e14; c.orbitRadius = 6378137 + 400e3;
 c.n = sqrt(c.mu/c.orbitRadius^3);
 c.initialState = [8;-120;5;0;0;0];
@@ -21,31 +21,13 @@ c.lidarSigma = 0.05; c.lidarPeriod = 0.5;
 c.lidarRange = [1 250]; c.lidarFov = 80*pi/180;
 c.lidarGate = 10.83; % chi-square(1), 99.9%
 c.cameraFailTime = 400; c.lidarFailTime = 600;
-c.gnssEnabled = true; c.gnssPeriod = 1;
-c.gnssPositionSigma = 0.25; c.gnssVelocitySigma = 0.01;
-c.gnssGate = 22.46; c.gnssFailTime = 800;
-c.starEnabled = true; c.starPeriod = 1;
-c.starSigma = 10*pi/(180*3600); % rotation-vector sigma: 10 arcsec/axis
-c.starGate = 16.27; c.starOutage = [450 550]; c.starFailTime = Inf;
-c.imuEnabled = true; c.imuFailTime = Inf;
-c.gyroSigma = 0.002*pi/180; % per sample, rad/s
-c.accelerometerSigma = 2e-4; % per sample, m/s^2
-c.gyroBiasSigma = 0.002*pi/180; c.accelBiasSigma = 1e-4;
-c.gyroBiasWalk = 0.00001*pi/180; % rad/s / sqrt(s)
-c.accelBiasWalk = 1e-7; % m/s^2 / sqrt(s)
-c.initialAttitudeSigma = 0.25*pi/180;
-c.gyroHoldSigma = 0.05*pi/180; % conservative zero-order gyro hold error, rad/s
-c.attitudeRMSETolerance = 0.05*pi/180; % simulation acceptance criterion
-c.imuFallbackAccelSigma = 0.002; c.imuFallbackGyroSigma = 0.02*pi/180;
-c.imuTimeout = 1; c.maxAttitudeSigma = 2*pi/180;
-c.requireOpticalNearTarget = true; c.opticalRequiredRange = 30;
 c.sensorTimeout = 5; c.maxPositionSigma = 15;
 c.keepOutRadius = 3; c.abortBrakeTime = 15;
 c.J = diag([120 100 80]); c.attitudeKp = 0.06; c.attitudeKd = 0.5;
 c.maxTorque = 0.8; c.torqueNoise = 1e-4;
 c.initialRotation = [6;-4;8]*pi/180; % axis-angle rotation vector
 c.initialRate = [0.1;-0.08;0.06]*pi/180; % body/LVLH rate
-c.attitudeSubsteps = 1;
+c.attitudeSubsteps = 5;
 c.monteCarloRuns = 30; c.mcSeed = 1000;
 c.makeVideo = true; c.videoFrames = 180; c.videoFps = 24;
 c.outputDir = fullfile(fileparts(mfilename('fullpath')),'results');

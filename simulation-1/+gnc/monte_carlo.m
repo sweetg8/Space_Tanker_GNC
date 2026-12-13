@@ -1,13 +1,13 @@
 function T = monte_carlo(c)
-rows=zeros(2*c.monteCarloRuns,11); idx=0;
+rows=zeros(2*c.monteCarloRuns,10); idx=0;
 for scenario={'nominal','failure'}
  for j=1:c.monteCarloRuns
   s=gnc.simulate(c,scenario{1},c.mcSeed+j); idx=idx+1;
-  rows(idx,:)=[strcmp(scenario{1},'failure') j s.seed s.positionRMSE s.finalGoalError s.finalRetreatError s.minRange s.abortTime s.deltaV s.success s.attitudeRMSE*180/pi];
+  rows(idx,:)=[strcmp(scenario{1},'failure') j s.seed s.positionRMSE s.finalGoalError s.finalRetreatError s.minRange s.abortTime s.deltaV s.success];
  end
  fprintf('Monte Carlo %s: %d/%d successful\n',scenario{1},sum(rows(idx-c.monteCarloRuns+1:idx,10)),c.monteCarloRuns);
 end
-T=array2table(rows,'VariableNames',{'failure_scenario','run','seed','position_RMSE_m','goal_error_m','retreat_error_m','minimum_range_m','abort_time_s','deltaV_mps','success','attitude_RMSE_deg'});
+T=array2table(rows,'VariableNames',{'failure_scenario','run','seed','position_RMSE_m','goal_error_m','retreat_error_m','minimum_range_m','abort_time_s','deltaV_mps','success'});
 writetable(T,fullfile(c.outputDir,'monte_carlo.csv'));
 f=gnc.figure_window([50 50 1100 750]); tiledlayout(2,2);
 nexttile; histogram(rows(rows(:,1)==0,4),10); hold on; histogram(rows(rows(:,1)==1,4),10); xlabel('Position RMSE (m)'); ylabel('Count'); legend('Nominal','Failure');

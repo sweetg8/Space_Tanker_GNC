@@ -1,10 +1,9 @@
-function [q,w,tau] = attitude(q,w,c,disturbance,qEstimate,wEstimate)
+function [q,w,tau] = attitude(q,w,c,disturbance)
 % Euler rigid-body dynamics, RK4. w is inertial body rate expressed in body.
-if nargin<5, qEstimate=q; wEstimate=w; end % standalone dynamics tests
-R=gnc.quat('matrix',qEstimate); wr=R'*[0;0;c.n]; rel=wEstimate-wr;
-qe=qEstimate; if qe(1)<0, qe=-qe; end % shortest rotation; q_des = identity
+R=gnc.quat('matrix',q); wr=R'*[0;0;c.n]; rel=w-wr;
+qe=q; if qe(1)<0, qe=-qe; end % shortest rotation; q_des = identity
 alpha=-c.attitudeKp*qe(2:4)-c.attitudeKd*rel-cross(rel,wr);
-tau=c.J*alpha+cross(wEstimate,c.J*wEstimate);
+tau=c.J*alpha+cross(w,c.J*w);
 tau=max(-c.maxTorque,min(c.maxTorque,tau));
 h=c.dt/c.attitudeSubsteps; y=[q;w];
 for j=1:c.attitudeSubsteps
